@@ -730,7 +730,7 @@ def main(argv):
     af = -1  # default / both
     json_print = False
     pretty_json = False
-    color_mode = "never"
+    color_mode = "auto"
 
     while argv and argv[0].startswith("-"):
         # Turn --opt into -opt
