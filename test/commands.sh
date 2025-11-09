@@ -138,6 +138,20 @@ $ip_cmd -6 -j addr show | tee | perl -MJSON -e 'decode_json(<STDIN>)'
 
 $ip_cmd -j -p -6 addr show dev lo0 | grep '"local": "::1"'
 
+$ip_cmd addr show up | grep 'status UP'
+
+! $ip_cmd addr show up | grep 'status DOWN'
+
+! $ip_cmd addr show up | grep 'status UNKNOWN'
+
+! $ip_cmd addr show down | grep 'status UP'
+
+! $ip_cmd addr show down | grep 'status UNKNOWN'
+
+$ip_cmd -j addr show up | perl -MJSON -e 'exit !!grep { $_->{operstate} ne "UP" } @{decode_json(join("", <>))}'
+
+$ip_cmd -j addr show down | perl -MJSON -e 'exit !!grep { $_->{operstate} ne "DOWN" } @{decode_json(join("", <>))}'
+
 $ip_cmd ad sho
 
 $ip_cmd a s
@@ -158,6 +172,20 @@ $ip_cmd link show | grep mtu
 $ip_cmd -j link show | tee | perl -MJSON -e 'decode_json(<STDIN>)'
 
 $ip_cmd -j -p link show dev lo0 | grep '"link_type": "loopback"'
+
+$ip_cmd link show up | grep 'status UP'
+
+! $ip_cmd link show up | grep 'status DOWN'
+
+! $ip_cmd link show up | grep 'status UNKNOWN'
+
+! $ip_cmd link show down | grep 'status UP'
+
+! $ip_cmd link show down | grep 'status UNKNOWN'
+
+$ip_cmd -j link show up | perl -MJSON -e 'exit !!grep { $_->{operstate} ne "UP" } @{decode_json(join("", <>))}'
+
+$ip_cmd -j link show down | perl -MJSON -e 'exit !!grep { $_->{operstate} ne "DOWN" } @{decode_json(join("", <>))}'
 
 $ip_cmd li sho | grep mtu
 

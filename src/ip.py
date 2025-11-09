@@ -2,21 +2,22 @@
 
 
 """
-  iproute2mac
-  CLI wrapper for basic network utilites on Mac OS X.
-  Homepage: https://github.com/brona/iproute2mac
+iproute2mac
+CLI wrapper for basic network utilites on Mac OS X.
+Homepage: https://github.com/brona/iproute2mac
 
-  The MIT License (MIT)
-  Copyright (c) 2015 Bronislav Robenek <brona@robenek.me>
+The MIT License (MIT)
+Copyright (c) 2015 Bronislav Robenek <brona@robenek.me>
 """
 
-from iproute2mac import *
 import ipaddress
 import os
 import re
 import socket
 import subprocess
 import sys
+
+from iproute2mac import *
 
 
 # Decode ifconfig output
@@ -29,7 +30,8 @@ def parse_ifconfig(res, af, address):
             if count > 1:
                 links.append(link)
             (ifname, flags, mtu, ifindex) = re.findall(
-                r"^(\w+): flags=[\da-f]+<(.*)>.+mtu (\d+).+index (\d+)", r)[0]
+                r"^(\w+): flags=[\da-f]+<(.*)>.+mtu (\d+).+index (\d+)", r
+            )[0]
             flags = flags.split(",")
             link = {
                 "ifindex": int(ifindex),
@@ -37,7 +39,7 @@ def parse_ifconfig(res, af, address):
                 "flags": flags,
                 "mtu": int(mtu),
                 "operstate": "UNKNOWN",
-                "link_type": "unknown"
+                "link_type": "unknown",
             }
             if "LOOPBACK" in flags:
                 link["link_type"] = "loopback"
@@ -49,12 +51,13 @@ def parse_ifconfig(res, af, address):
         else:
             if re.match(r"^\s+ether ", r):
                 link["link_type"] = "ether"
-                link["address"] = re.findall(
-                    r"(\w\w:\w\w:\w\w:\w\w:\w\w:\w\w)", r)[0]
+                link["address"] = re.findall(r"(\w\w:\w\w:\w\w:\w\w:\w\w:\w\w)", r)[0]
                 link["broadcast"] = "ff:ff:ff:ff:ff:ff"
             elif address and re.match(r"^\s+inet ", r) and af != 6:
                 (local, peer, netmask) = re.findall(
-                    r"inet (\d+\.\d+\.\d+\.\d+)(?: --> (\d+\.\d+\.\d+\.\d+))? netmask (0x[\da-f]+)", r)[0]
+                    r"inet (\d+\.\d+\.\d+\.\d+)(?: --> (\d+\.\d+\.\d+\.\d+))? netmask (0x[\da-f]+)",
+                    r,
+                )[0]
                 addr = {
                     "family": "inet",
                     "local": local,
@@ -64,16 +67,15 @@ def parse_ifconfig(res, af, address):
                     addr["address"] = peer
                 if re.match(r"^.*broadcast", r):
                     addr["broadcast"] = re.findall(
-                        r"broadcast (\d+\.\d+\.\d+\.\d+)", r)[0]
+                        r"broadcast (\d+\.\d+\.\d+\.\d+)", r
+                    )[0]
                 link["addr_info"] = link.get("addr_info", []) + [addr]
             elif address and re.match(r"^\s+inet6 ", r) and af != 4:
                 (local, peer, prefixlen) = re.findall(
-                    r"inet6 ([\da-f:]*:[\da-f:]+)%*\w*(?: --> ([\da-f:]*:[\da-f:]+)%*\w*)? prefixlen (\d+)", r)[0]
-                addr = {
-                  "family": "inet6",
-                  "local": local,
-                  "prefixlen": int(prefixlen)
-                }
+                    r"inet6 ([\da-f:]*:[\da-f:]+)%*\w*(?: --> ([\da-f:]*:[\da-f:]+)%*\w*)? prefixlen (\d+)",
+                    r,
+                )[0]
+                addr = {"family": "inet6", "local": local, "prefixlen": int(prefixlen)}
                 if peer:
                     addr["address"] = peer
                 link["addr_info"] = link.get("addr_info", []) + [addr]
@@ -91,6 +93,15 @@ def parse_ifconfig(res, af, address):
 
 
 def link_addr_show(argv, af, json_print, pretty_json, color, address):
+    state_filters = set()
+    i = 0
+    while i < len(argv):
+        arg = argv[i].lower()
+        if arg in ("up", "down"):
+            state_filters.add(arg.upper())
+            argv.pop(i)
+            continue
+        i += 1
     if len(argv) > 0 and argv[0] == "dev":
         argv.pop(0)
     if len(argv) > 0:
@@ -98,9 +109,7 @@ def link_addr_show(argv, af, json_print, pretty_json, color, address):
     else:
         param = "-a"
 
-    status, res = subprocess.getstatusoutput(
-        IFCONFIG + " -v " + param + " 2>/dev/null"
-    )
+    status, res = subprocess.getstatusoutput(IFCONFIG + " -v " + param + " 2>/dev/null")
     if status:  # unix status
         if res == "":
             perror(param + " not found")
@@ -110,28 +119,48 @@ def link_addr_show(argv, af, json_print, pretty_json, color, address):
 
     links = parse_ifconfig(res, af, address)
 
+    if state_filters:
+        links = [l for l in links if l.get("operstate") in state_filters]
+
     if json_print:
         return json_dump(links, pretty_json)
 
     for l in links:
-        print("%d: %s: <%s> mtu %d status %s" % (
-            l["ifindex"],
-            colorize_ifname(color, l["ifname"]),
-            ",".join(l["flags"]),
-            l["mtu"],
-            colorize_op_state(color, l["operstate"])
-        ))
         print(
-            "    link/" + l["link_type"] +
-            ((" " + colorize_mac(color, l["address"])) if "address" in l else "") +
-            ((" brd " + colorize_mac(color, l["broadcast"])) if "broadcast" in l else "")
+            "%d: %s: <%s> mtu %d status %s"
+            % (
+                l["ifindex"],
+                colorize_ifname(color, l["ifname"]),
+                ",".join(l["flags"]),
+                l["mtu"],
+                colorize_op_state(color, l["operstate"]),
+            )
+        )
+        print(
+            "    link/"
+            + l["link_type"]
+            + ((" " + colorize_mac(color, l["address"])) if "address" in l else "")
+            + (
+                (" brd " + colorize_mac(color, l["broadcast"]))
+                if "broadcast" in l
+                else ""
+            )
         )
         for a in l.get("addr_info", []):
             print(
-                "    %s %s" % (a["family"], colorize_inet(color, a["family"], a["local"])) +
-                ((" peer %s" % colorize_inet(color, a["family"], a["address"])) if "address" in a else "") +
-                "/%d" % (a["prefixlen"]) +
-                ((" brd " + colorize_inet(color, a["family"], a["broadcast"])) if "broadcast" in a else "")
+                "    %s %s"
+                % (a["family"], colorize_inet(color, a["family"], a["local"]))
+                + (
+                    (" peer %s" % colorize_inet(color, a["family"], a["address"]))
+                    if "address" in a
+                    else ""
+                )
+                + "/%d" % (a["prefixlen"])
+                + (
+                    (" brd " + colorize_inet(color, a["family"], a["broadcast"]))
+                    if "broadcast" in a
+                    else ""
+                )
             )
 
     return True
@@ -240,34 +269,32 @@ def do_route_list(af, json_print, pretty_json, color):
             routes.append({"type": "blackhole", "dst": target, "flags": []})
             continue
         if re.match(r"link.+", gw):
-            routes.append(
-                {"dst": target, "dev": dev, "scope": "link", "flags": []})
+            routes.append({"dst": target, "dev": dev, "scope": "link", "flags": []})
         else:
-            routes.append(
-                {"dst": target, "gateway": gw, "dev": dev, "flags": []})
+            routes.append({"dst": target, "gateway": gw, "dev": dev, "flags": []})
 
     if json_print:
         return json_dump(routes, pretty_json)
 
     for route in routes:
         if "type" in route:
-            print("%s %s" % (
-                route["type"],
-                colorize_inet(color, inet, route["dst"])
-                )
-            )
+            print("%s %s" % (route["type"], colorize_inet(color, inet, route["dst"])))
         elif "scope" in route:
-            print("%s dev %s scope %s" % (
-                colorize_inet(color, inet, route["dst"]),
-                colorize_ifname(color, route["dev"]),
-                route["scope"]
+            print(
+                "%s dev %s scope %s"
+                % (
+                    colorize_inet(color, inet, route["dst"]),
+                    colorize_ifname(color, route["dev"]),
+                    route["scope"],
                 )
             )
         elif "gateway" in route:
-            print("%s via %s dev %s" % (
-                colorize_inet(color, inet, route["dst"]),
-                colorize_inet(color, inet, route["gateway"]),
-                colorize_ifname(color, route["dev"])
+            print(
+                "%s via %s dev %s"
+                % (
+                    colorize_inet(color, inet, route["dst"]),
+                    colorize_inet(color, inet, route["gateway"]),
+                    colorize_ifname(color, route["dev"]),
                 )
             )
 
@@ -289,8 +316,9 @@ def do_route_add(argv, af):
 
     if len(argv) == 5:
         perror(
-            "iproute2mac: Ignoring last 2 arguments, not implemented: {} {}"
-            .format(argv[3], argv[4])
+            "iproute2mac: Ignoring last 2 arguments, not implemented: {} {}".format(
+                argv[3], argv[4]
+            )
         )
 
     if argv[1] in ["via", "nexthop", "gw"]:
@@ -321,9 +349,7 @@ def do_route_del(argv, af):
 
     prefix = argv[0]
     inet = "-inet6 " if ":" in prefix or af == 6 else ""
-    return execute_cmd(
-        SUDO + " " + ROUTE + " delete " + inet + prefix + options
-    )
+    return execute_cmd(SUDO + " " + ROUTE + " delete " + inet + prefix + options)
 
 
 def do_route_flush(argv, af):
@@ -358,9 +384,7 @@ def do_route_get(argv, af, json_print, pretty_json, color):
         family = socket.AF_INET
         color_af = "inet"
 
-    status, res = subprocess.getstatusoutput(
-        ROUTE + " -n get " + inet + target
-    )
+    status, res = subprocess.getstatusoutput(ROUTE + " -n get " + inet + target)
     if status:  # unix status or not in table
         perror(res)
         return False
@@ -397,11 +421,21 @@ def do_route_get(argv, af, json_print, pretty_json, color):
         return json_dump([route], pretty_json)
 
     print(
-        colorize_inet(color, color_af, route["dst"]) +
-        ((" via " + colorize_inet(color, color_af, route["gateway"])) if "gateway" in route else "") +
-        " dev " + colorize_ifname(color, route["dev"]) +
-        ((" src " + colorize_inet(color, color_af, route["prefsrc"])) if "prefsrc" in route else "") +
-        " uid " + str(route["uid"])
+        colorize_inet(color, color_af, route["dst"])
+        + (
+            (" via " + colorize_inet(color, color_af, route["gateway"]))
+            if "gateway" in route
+            else ""
+        )
+        + " dev "
+        + colorize_ifname(color, route["dev"])
+        + (
+            (" src " + colorize_inet(color, color_af, route["prefsrc"]))
+            if "prefsrc" in route
+            else ""
+        )
+        + " uid "
+        + str(route["uid"])
     )
 
     return True
@@ -596,9 +630,7 @@ def do_neigh_show(argv, af, json_print, pretty_json, color):
     neighs = []
 
     if af != 4:
-        res = subprocess.run(
-            [NDP, "-an"], capture_output=True, text=True, check=True
-        )
+        res = subprocess.run([NDP, "-an"], capture_output=True, text=True, check=True)
         for row in res.stdout.splitlines()[1:]:
             cols = row.split()
             entry = {"dst": re.sub(r"%.+$", "", cols[0])}
@@ -647,11 +679,15 @@ def do_neigh_show(argv, af, json_print, pretty_json, color):
 
     for nb in neighs:
         print(
-            colorize_inet(color, "inet6" if ":" in nb["dst"] else "inet", nb["dst"]) +
-            ("" if nb["dev"] is None else " dev " + colorize_ifname(color, nb["dev"])) +
-            ("" if "lladdr" not in nb else " lladdr " + colorize_mac(color, nb["lladdr"])) +
-            (" router" if "router" in nb else "") +
-            " %s" % (nb["state"][0])
+            colorize_inet(color, "inet6" if ":" in nb["dst"] else "inet", nb["dst"])
+            + ("" if nb["dev"] is None else " dev " + colorize_ifname(color, nb["dev"]))
+            + (
+                ""
+                if "lladdr" not in nb
+                else " lladdr " + colorize_mac(color, nb["lladdr"])
+            )
+            + (" router" if "router" in nb else "")
+            + " %s" % (nb["state"][0])
         )
 
     return True
@@ -698,7 +734,7 @@ def main(argv):
 
     while argv and argv[0].startswith("-"):
         # Turn --opt into -opt
-        argv[0] = argv[0][1 if argv[0][1] == '-' else 0:]
+        argv[0] = argv[0][1 if argv[0][1] == "-" else 0 :]
         # Process options
         if argv[0] == "-6":
             af = 6
