@@ -69,16 +69,65 @@ def parse_ifconfig(res, af, address):
                     addr["broadcast"] = re.findall(
                         r"broadcast (\d+\.\d+\.\d+\.\d+)", r
                     )[0]
+                # Determine IPv4 scope
+                try:
+                    ip_obj = ipaddress.IPv4Address(local)
+                    if ip_obj.is_loopback:
+                        addr["scope"] = "host"
+                    elif ip_obj.is_link_local:
+                        addr["scope"] = "link"
+                    else:
+                        addr["scope"] = "global"
+                except ValueError:
+                    addr["scope"] = "global"
                 link["addr_info"] = link.get("addr_info", []) + [addr]
             elif address and re.match(r"^\s+inet6 ", r) and af != 4:
-                (local, peer, prefixlen) = re.findall(
-                    r"inet6 ([\da-f:]*:[\da-f:]+)%*\w*(?: --> ([\da-f:]*:[\da-f:]+)%*\w*)? prefixlen (\d+)",
+                match = re.search(
+                    r"inet6 ([\da-f:]*:[\da-f:]+)%*\w*(?: --> ([\da-f:]*:[\da-f:]+)%*\w*)? prefixlen (\d+)(.*)",
                     r,
-                )[0]
-                addr = {"family": "inet6", "local": local, "prefixlen": int(prefixlen)}
-                if peer:
-                    addr["address"] = peer
-                link["addr_info"] = link.get("addr_info", []) + [addr]
+                )
+                if match:
+                    local = match.group(1)
+                    peer = match.group(2)
+                    prefixlen = match.group(3)
+                    flags_str = match.group(4)
+
+                    addr = {
+                        "family": "inet6",
+                        "local": local,
+                        "prefixlen": int(prefixlen),
+                    }
+                    if peer:
+                        addr["address"] = peer
+
+                    # Parse IPv6 flags from macOS ifconfig
+                    flags = []
+                    if "autoconf" in flags_str:
+                        flags.append("dynamic")
+                        flags.append("mngtmpaddr")
+                    if "temporary" in flags_str:
+                        flags.append("temporary")
+                    if "deprecated" in flags_str:
+                        flags.append("deprecated")
+                    if "secured" in flags_str:
+                        flags.append("noprefixroute")
+
+                    if flags:
+                        addr["flags"] = flags
+
+                    # Determine IPv6 scope
+                    try:
+                        ip_obj = ipaddress.IPv6Address(local)
+                        if ip_obj.is_loopback:
+                            addr["scope"] = "host"
+                        elif ip_obj.is_link_local:
+                            addr["scope"] = "link"
+                        else:
+                            addr["scope"] = "global"
+                    except ValueError:
+                        addr["scope"] = "global"
+
+                    link["addr_info"] = link.get("addr_info", []) + [addr]
             elif re.match(r"^\s+status: ", r):
                 match re.findall(r"status: (\w+)", r)[0]:
                     case "active":
@@ -147,21 +196,33 @@ def link_addr_show(argv, af, json_print, pretty_json, color, address):
             )
         )
         for a in l.get("addr_info", []):
-            print(
-                "    %s %s"
-                % (a["family"], colorize_inet(color, a["family"], a["local"]))
-                + (
-                    (" peer %s" % colorize_inet(color, a["family"], a["address"]))
-                    if "address" in a
-                    else ""
-                )
-                + "/%d" % (a["prefixlen"])
-                + (
-                    (" brd " + colorize_inet(color, a["family"], a["broadcast"]))
-                    if "broadcast" in a
-                    else ""
-                )
+            # Build the address line with scope and flags
+            addr_line = "    %s %s" % (
+                a["family"],
+                colorize_inet(color, a["family"], a["local"]),
             )
+
+            if "address" in a:
+                addr_line += " peer %s" % colorize_inet(
+                    color, a["family"], a["address"]
+                )
+
+            addr_line += "/%d" % (a["prefixlen"])
+
+            if "broadcast" in a:
+                addr_line += " brd " + colorize_inet(color, a["family"], a["broadcast"])
+
+            if "scope" in a:
+                addr_line += " scope %s" % a["scope"]
+
+            # Add interface name for scope context (like Linux does)
+            addr_line += " " + l["ifname"]
+
+            # Add IPv6 flags if present
+            if "flags" in a:
+                addr_line += " " + " ".join(a["flags"])
+
+            print(addr_line)
 
     return True
 

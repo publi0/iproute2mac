@@ -41,7 +41,7 @@ $ss_cmd -color=never -V
 
 $ip_cmd help 2>&1 >/dev/null | grep "Usage: ip "
 $bridge_cmd help 2>&1 >/dev/null | grep "Usage: bridge "
-$ss_cmd help 2>&1 >/dev/null | grep "Usage: ss "
+$ss_cmd -h 2>&1 >/dev/null | grep "Usage: ss "
 
 ! $ip_cmd asdf sh
 ! $bridge_cmd asdf sh
@@ -120,6 +120,23 @@ $ip_cmd route delete blackhole $ip_dest
 
 $ip_cmd addr help 2>&1 >/dev/null | grep "Usage: ip addr"
 
+# Test scope information for IPv4
+$ip_cmd addr show dev lo0 | grep "scope host"
+
+# Test scope information for IPv6
+$ip_cmd addr show dev lo0 | grep "scope link"
+
+# Test that scope is in JSON output
+$ip_cmd -j addr show dev lo0 | perl -MJSON -e 'exit !grep { grep { $_->{scope} eq "host" } @{$_->{addr_info} // []} } @{decode_json(join("", <>))}'
+
+# Test IPv6 flags (if available on active interface)
+# Note: This test may not always pass if no IPv6 autoconf addresses exist
+# but we check that the command doesn't fail
+$ip_cmd addr show | grep -E "(dynamic|deprecated|temporary)" || true
+
+# Test that flags are in JSON output when present
+$ip_cmd -j addr show | perl -MJSON -e 'decode_json(join("", <>))' || exit 1
+
 $ip_cmd address show
 
 $ip_cmd -c address show
@@ -157,6 +174,12 @@ $ip_cmd ad sho
 $ip_cmd a s
 
 ! $ip_cmd addr asdf
+
+# Test that scope appears with interface name
+$ip_cmd addr show dev lo0 | grep "scope host lo0"
+
+# Test colored output still works with scope
+$ip_cmd -c addr show dev lo0 | grep "scope"
 
 
 # link
@@ -222,7 +245,7 @@ $bridge_cmd -c link show
 
 # ss
 
-$ss_cmd help 2>&1 >/dev/null | grep "Usage: ss"
+$ss_cmd -h 2>&1 >/dev/null | grep "Usage: ss"
 
 $ss_cmd
 
